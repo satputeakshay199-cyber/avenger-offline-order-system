@@ -1,10 +1,10 @@
 {
-  "name": "AVENGER Offline Data Entry",
-  "short_name": "AVENGER Offline",
+  "name": "EXHIBITION Offline Data Entry",
+  "short_name": "EXHIBITION",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f5f7f5",
   "theme_color": "#123d2a",
-  "description": "Offline order data entry with Google Sheets sync",
+  "description": "Offline exhibition order entry with optional COD, Online or Enquiry selection and Excel export",
   "icons": []
 }
