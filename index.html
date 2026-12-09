@@ -34,6 +34,72 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
  #savedList{overflow-wrap:anywhere}
 }
 .mobile-entry-link{display:none}
+
+/* Responsive layout: retain the desktop field grouping while fitting phone screens */
+@media (max-width: 600px) {
+  html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+  main { width: 100%; max-width: 100%; }
+  #orderForm { width: 100%; min-width: 0; }
+  #orderForm .card { min-width: 0; }
+  #customerFields.grid,
+  #orderForm .grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  #customerFields.grid > div,
+  #orderForm .grid > div { min-width: 0; }
+  #orderForm label {
+    font-size: 11px;
+    line-height: 1.25;
+    min-height: 27px;
+    overflow-wrap: anywhere;
+  }
+  #orderForm input,
+  #orderForm select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 16px;
+  }
+  #orderForm .product { min-width: 0; }
+  #orderForm .product .actions {
+    display: flex !important;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #orderForm .product .actions button {
+    width: auto;
+    min-height: 38px;
+    padding: 8px 12px;
+  }
+  #orderForm > .card:nth-child(2) > .actions {
+    display: flex !important;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  #orderForm > .card:nth-child(2) > .actions button {
+    width: auto;
+    flex: 0 1 auto;
+  }
+  #orderForm > .card:last-child .actions {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+  #orderForm > .card:last-child .actions button { width: 100%; }
+  #savedList { max-width: 100%; overflow-x: hidden; }
+  #savedList .actions button { flex:1 1 120px; min-width:0; }
+}
+@media (max-width: 360px) {
+  #customerFields.grid,
+  #orderForm .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  #orderForm label { min-height: 0; }
+}
+
 </style></head><body>
 <header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div></header>
 <main>
@@ -60,13 +126,14 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbx3yDhjE2eykS0NrVpll30vVp2FCflkTSfFaZuGXMZWgdgetDHeVUJBIXuQrn-53muf/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
 function field(n,t="text"){const id="f_"+btoa(unescape(encodeURIComponent(n))).replace(/=|\+/g,"").replace(/\//g,"_");return `<div><label for="${id}">${n}</label><input id="${id}" data-name="${n}" type="${t}" ${t==="number"?'step="any"':''}></div>`;}
 document.getElementById("customerFields").innerHTML=customerNames.map(n=>n==="Value (COD) (Invoice) / Online/Enquiry" ? `<div><label for="paymentMode">${n}</label><select id="paymentMode" data-name="${n}"><option value="">-- Select --</option><option value="COD">COD</option><option value="Online">Online</option><option value="Enquiry">Enquiry</option></select></div>` : field(n)).join("");
 let productCount=0;
+let editingOrderId=null;
 function addProduct(){const n=++productCount,b=document.createElement("div");b.className="product";b.innerHTML=`<div class="actions" style="justify-content:space-between"><b>Product ${n}</b><button type="button" class="secondary remove">Remove</button></div><div class="grid">${productNames.map(x=>field(x,x==="Qty"?"number":x==="Unit Price"?"number":"text")).join("")}</div>`;document.getElementById("products").appendChild(b);b.querySelectorAll("input").forEach(x=>x.addEventListener("input",calcTotal));b.querySelector(".remove").onclick=()=>{b.remove();calcTotal();};}
 addProduct();document.getElementById("addProduct").onclick=addProduct;
 function calcTotal(){let t=0;document.querySelectorAll(".product").forEach(p=>{const q=Number(p.querySelector('[data-name="Qty"]').value||0),u=Number(p.querySelector('[data-name="Unit Price"]').value||0),v=q*u;p.querySelector('[data-name="Total Amount"]').value=v.toFixed(2);t+=v;});document.getElementById("productsTotal").textContent="Order Total: ₹"+t.toFixed(2);}
@@ -100,10 +167,26 @@ async function renderSaved(){
   const d=document.createElement("div");d.className="status";
   const info=document.createElement("div");
   info.textContent=`${o.orderId} · ${o.customer["Customer Name"]||"Customer"} · ${o.products.length} Product(s) · ${dateKey(o)} · ${o.status==="synced"?"Sync Completed":"Pending"} · Amount: ₹${orderAmount(o).toFixed(2)}`;
+  const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Edit Order";edit.style.marginTop="8px";edit.onclick=()=>loadOrderForEdit(o);
   const del=document.createElement("button");del.type="button";del.className="secondary";del.textContent="Delete Order";del.style.marginTop="8px";del.onclick=()=>deleteOrderLocal(o);
-  d.append(info,del);host.appendChild(d);
+  const actions=document.createElement("div");actions.className="actions";actions.append(edit,del);d.append(info,actions);host.appendChild(d);
  });
 }
+function setFieldValue(rootSelector,name,value){const el=[...document.querySelectorAll(rootSelector+" [data-name]")].find(x=>x.dataset.name===name);if(el)el.value=value??"";}
+function loadOrderForEdit(order){
+ if(order.status==="synced"&&!navigator.onLine){document.getElementById("status").textContent="Sync झालेला Order Edit करण्यासाठी Internet आवश्यक आहे.";return;}
+ editingOrderId=order.orderId;
+ customerNames.forEach(n=>setFieldValue("#customerFields",n,(order.customer||{})[n]));
+ document.getElementById("products").replaceChildren();productCount=0;
+ (order.products||[]).forEach(prod=>{addProduct();const card=document.querySelectorAll("#products .product");const target=card[card.length-1];productNames.forEach(n=>{const el=[...target.querySelectorAll("[data-name]")].find(x=>x.dataset.name===n);if(el)el.value=prod[n]??"";});});
+ if(!order.products||!order.products.length)addProduct();
+ calcTotal();document.querySelector('#orderForm button[type="submit"]').textContent="Update Order";
+ document.getElementById("status").textContent="Editing Order: "+order.orderId+" · सर्व Customer आणि Product Columns बदलू शकता.";
+ document.getElementById("orderForm").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function resetEntryForm(){editingOrderId=null;document.getElementById("orderForm").reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();document.querySelector('#orderForm button[type="submit"]').textContent="Save Order Offline";}
+async function getOrderFromServer(orderId){return await jsonpRequest({getOrder:orderId},15000);}
+function serverOrderMatches(server,customer,products){if(!server||!server.ok||!Array.isArray(server.products)||server.products.length!==products.length)return false;const keys=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];for(const k of keys)if(String((server.customer||{})[k]||"")!==String(customer[k]||""))return false;return products.every((p,i)=>productNames.every(k=>String((server.products[i]||{})[k]||"")===String(p[k]||"")));}
 async function deleteOrderLocal(order){
  if(!confirm("हा Order कायमचा Delete करायचा आहे का? Google Sheet मधूनही Delete करण्याचा प्रयत्न केला जाईल."))return;
  document.getElementById("status").textContent="Order Delete होत आहे…";
@@ -120,7 +203,31 @@ async function deleteOrderLocal(order){
  }catch(e){document.getElementById("status").textContent="Delete पूर्ण झाले नाही. पुन्हा प्रयत्न करा.";}
 }
 function updateNet(){document.getElementById("net").textContent=navigator.onLine?"Online":"Offline";}window.addEventListener("online",()=>{updateNet();syncPending();});window.addEventListener("offline",updateNet);updateNet();
-document.getElementById("orderForm").onsubmit=async e=>{e.preventDefault();let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];const id="EX-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();const total=products.reduce((s,p)=>s+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);const now=new Date();customer["Order Date"]=now.toISOString().slice(0,10);const item={localId:id,orderId:id,customer,products,status:"pending",createdAt:now.toISOString(),orderDate:now.toISOString().slice(0,10)};await putOrder(item);document.getElementById("status").textContent="Order या Device मध्ये सुरक्षित Save झाला. Sync Pending.";e.target.reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();await renderSaved();if(navigator.onLine)syncPending();};
+document.getElementById("orderForm").onsubmit=async e=>{
+ e.preventDefault();
+ let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));
+ const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");
+ if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}
+ if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];
+ const total=products.reduce((sum,p)=>sum+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);
+ const now=new Date(),id=editingOrderId;
+ if(id){
+  const all=await allOrders(),old=all.find(x=>x.orderId===id);if(!old){document.getElementById("status").textContent="हा Order या Device मध्ये सापडला नाही.";return;}
+  const updated={...old,customer,products,updatedAt:now.toISOString(),orderDate:old.orderDate||now.toISOString().slice(0,10)};
+  if(old.status==="synced"){
+   if(!navigator.onLine){document.getElementById("status").textContent="Synced Order Update करण्यासाठी Internet आवश्यक आहे.";return;}
+   document.getElementById("status").textContent="Google Sheet मध्ये Order Update होत आहे…";
+   await postPayload({action:"updateOrder",orderId:id,customer,products});
+   let confirmed=false;const until=Date.now()+30000;
+   while(Date.now()<until){const server=await getOrderFromServer(id);if(serverOrderMatches(server,customer,products)){confirmed=true;break;}await new Promise(r=>setTimeout(r,900));}
+   if(!confirmed){document.getElementById("status").textContent="Server Update ची पुष्टी मिळाली नाही. Local जुना Order सुरक्षित ठेवला आहे; पुन्हा प्रयत्न करा.";return;}
+  }else{updated.status="pending";}
+  await putOrder(updated);document.getElementById("status").textContent="Order Update झाला: "+id;resetEntryForm();await renderSaved();if(updated.status!=="synced"&&navigator.onLine)syncPending();return;
+ }
+ const newId="EX-"+now.toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();customer["Order Date"]=now.toISOString().slice(0,10);
+ const item={localId:newId,orderId:newId,customer,products,status:"pending",createdAt:now.toISOString(),orderDate:now.toISOString().slice(0,10)};
+ await putOrder(item);document.getElementById("status").textContent="Order या Device मध्ये सुरक्षित Save झाला. Sync Pending.";resetEntryForm();await renderSaved();if(navigator.onLine)syncPending();
+};
 function jsonpRequest(params, timeoutMs=15000){return new Promise(resolve=>{const cb="exCb_"+Date.now()+"_"+Math.random().toString(36).slice(2),script=document.createElement("script");let done=false;const finish=value=>{if(done)return;done=true;try{delete window[cb];}catch(e){}script.remove();resolve(value||null);};window[cb]=data=>finish(data);script.onerror=()=>finish(null);const query=new URLSearchParams({...params,callback:cb,_:String(Date.now())});script.src=GAS_URL+"?"+query.toString();document.body.appendChild(script);setTimeout(()=>finish(null),timeoutMs);});}
 async function checkSyncHealth(){return await jsonpRequest({syncHealth:"1"},12000);}
 function checkOrdersOnServer(ids){if(!ids.length)return Promise.resolve([]);return jsonpRequest({checkOrderIds:ids.join(",")},15000).then(x=>x&&x.ok&&Array.isArray(x.foundIds)?x.foundIds:[]);}
@@ -134,7 +241,7 @@ async function syncPending(){
  syncing=true;const b=document.getElementById("syncNow");b.disabled=true;
  try{
   const health=await checkSyncHealth();
-  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V3"){
+  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V4"){
    document.getElementById("status").textContent="Apps Script ची नवीन Code.gs आवृत्ती Deploy झालेली नाही. ZIP मधील Code.gs Replace करून New Version Deploy करा.";
    return;
   }
