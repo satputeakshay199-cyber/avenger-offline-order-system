@@ -103,9 +103,11 @@ async function deleteOrderLocal(order){
 }
 function updateNet(){document.getElementById("net").textContent=navigator.onLine?"Online":"Offline";}window.addEventListener("online",()=>{updateNet();syncPending();});window.addEventListener("offline",updateNet);updateNet();
 document.getElementById("orderForm").onsubmit=async e=>{e.preventDefault();let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];const id="EX-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();const total=products.reduce((s,p)=>s+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);const now=new Date();customer["Order Date"]=now.toISOString().slice(0,10);const item={localId:id,orderId:id,customer,products,status:"pending",createdAt:now.toISOString(),orderDate:now.toISOString().slice(0,10)};await putOrder(item);document.getElementById("status").textContent="Order या Device मध्ये सुरक्षित Save झाला. Sync Pending.";e.target.reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();await renderSaved();if(navigator.onLine)syncPending();};
-function checkOrdersOnServer(ids){return new Promise(resolve=>{const cb="exCheck_"+Date.now()+"_"+Math.random().toString(36).slice(2),s=document.createElement("script");let done=false;const finish=v=>{if(done)return;done=true;try{delete window[cb];}catch(e){}s.remove();resolve(v||[]);};window[cb]=x=>finish(x&&x.ok&&Array.isArray(x.foundIds)?x.foundIds:[]);s.onerror=()=>finish([]);s.src=GAS_URL+"?checkOrderIds="+encodeURIComponent(ids.join(","))+"&callback="+cb+"&_="+Date.now();document.body.appendChild(s);setTimeout(()=>finish([]),10000);});}
+function jsonpRequest(params, timeoutMs=15000){return new Promise(resolve=>{const cb="exCb_"+Date.now()+"_"+Math.random().toString(36).slice(2),script=document.createElement("script");let done=false;const finish=value=>{if(done)return;done=true;try{delete window[cb];}catch(e){}script.remove();resolve(value||null);};window[cb]=data=>finish(data);script.onerror=()=>finish(null);const query=new URLSearchParams({...params,callback:cb,_:String(Date.now())});script.src=GAS_URL+"?"+query.toString();document.body.appendChild(script);setTimeout(()=>finish(null),timeoutMs);});}
+async function checkSyncHealth(){return await jsonpRequest({syncHealth:"1"},12000);}
+function checkOrdersOnServer(ids){if(!ids.length)return Promise.resolve([]);return jsonpRequest({checkOrderIds:ids.join(",")},15000).then(x=>x&&x.ok&&Array.isArray(x.foundIds)?x.foundIds:[]);}
 function checkOrderOnServer(id){return checkOrdersOnServer([id]).then(a=>a.includes(id));}
-function postPayload(payload){return new Promise(resolve=>{const f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(payload);f.appendChild(i);document.body.appendChild(f);try{f.submit();resolve(true);}catch(e){resolve(false);}setTimeout(()=>f.remove(),5000);});}
+function postPayload(payload){return new Promise(resolve=>{const frame=document.getElementById("syncFrame"),f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(payload);f.appendChild(i);document.body.appendChild(f);let settled=false;const finish=v=>{if(settled)return;settled=true;resolve(v);};const oldLoad=frame.onload;frame.onload=()=>{frame.onload=oldLoad;finish(true);};try{f.submit();}catch(e){finish(false);}setTimeout(()=>{f.remove();finish(true);},1200);});}
 function postOrder(o){return postPayload(o);}
 let syncing=false;
 async function syncPending(){
@@ -113,38 +115,41 @@ async function syncPending(){
  if(!navigator.onLine){document.getElementById("status").textContent="Internet नाही. Order या Device मध्ये सुरक्षित आहे; Internet आल्यावर Sync करा.";return;}
  syncing=true;const b=document.getElementById("syncNow");b.disabled=true;
  try{
+  const health=await checkSyncHealth();
+  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V3"){
+   document.getElementById("status").textContent="Apps Script ची नवीन Code.gs आवृत्ती Deploy झालेली नाही. ZIP मधील Code.gs Replace करून New Version Deploy करा.";
+   return;
+  }
   const list=(await allOrders()).filter(x=>x.status!=="synced");
-  if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync झाले आहेत. Pending: 0";return;}
+  if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync Completed! Pending: 0";return;}
   let totalDone=0;
   for(let offset=0;offset<list.length;offset+=100){
-   const batch=list.slice(offset,offset+100),ids=batch.map(o=>o.orderId);
+   const batch=list.slice(offset,offset+100),ids=batch.map(o=>o.orderId),confirmed=new Set();
    document.getElementById("status").textContent=`${offset+1}-${offset+batch.length} / ${list.length} Orders Sync होत आहेत…`;
    await postPayload({action:"syncBatch",orders:batch});
-   const confirmed=new Set();
-   // Poll server confirmation; update local status/count immediately for each confirmed order.
-   const deadline=Date.now()+60000; let delay=350;
-   while(confirmed.size<ids.length && Date.now()<deadline){
-    const found=await checkOrdersOnServer(ids.filter(id=>!confirmed.has(id)));
+   let delay=700,attempt=0,lastPost=Date.now();const deadline=Date.now()+90000;
+   while(confirmed.size<ids.length&&Date.now()<deadline){
+    const missing=ids.filter(id=>!confirmed.has(id));
+    const found=await checkOrdersOnServer(missing);
     if(found.length){
-     const foundSet=new Set(found);
-     for(const o of batch){
-      if(foundSet.has(o.orderId)&&!confirmed.has(o.orderId)){
-       confirmed.add(o.orderId);o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);totalDone++;
-       await renderSaved();
-       const allNow=await allOrders();
-       const pendingNow=allNow.filter(x=>x.status!=="synced").length;
-       const completedNow=allNow.filter(x=>x.status==="synced").length;
-       document.getElementById("status").textContent=`Sync Completed: ${completedNow} · Pending: ${pendingNow}`;
-      }
-     }
+     for(const o of batch){if(found.includes(o.orderId)&&!confirmed.has(o.orderId)){
+      confirmed.add(o.orderId);o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);totalDone++;
+      await renderSaved();
+      const allNow=await allOrders(),pendingNow=allNow.filter(x=>x.status!=="synced").length,completedNow=allNow.filter(x=>x.status==="synced").length;
+      document.getElementById("status").textContent=`Sync Completed: ${completedNow} · Pending: ${pendingNow}`;
+     }}
+     delay=700;
     }
-    if(confirmed.size<ids.length){await new Promise(r=>setTimeout(r,delay));delay=Math.min(Math.round(delay*1.5),1500);}
+    if(confirmed.size<ids.length){
+     if(Date.now()-lastPost>12000){await postPayload({action:"syncBatch",orders:batch.filter(o=>!confirmed.has(o.orderId))});lastPost=Date.now();}
+     await new Promise(r=>setTimeout(r,delay));delay=Math.min(Math.round(delay*1.45),2500);attempt++;
+    }
    }
-   if(confirmed.size<ids.length)break;
+   if(confirmed.size<ids.length){const missing=ids.filter(id=>!confirmed.has(id));throw new Error("Server confirmation missing for: "+missing.join(", "));}
   }
   const allFinal=await allOrders(),finalPending=allFinal.filter(x=>x.status!=="synced").length,finalCompleted=allFinal.filter(x=>x.status==="synced").length;
-  document.getElementById("status").textContent=finalPending?`${totalDone} Sync Completed · ${finalPending} Pending आहेत. डेटा सुरक्षित आहे. पुन्हा Sync करा.`:`सर्व Orders Sync Completed! Pending: 0 · Completed: ${finalCompleted}`;
- }catch(e){document.getElementById("status").textContent="Sync पुष्टी मिळाली नाही. डेटा सुरक्षित आहे; पुन्हा प्रयत्न करा.";}
+  document.getElementById("status").textContent=finalPending?`${totalDone} Sync Completed · ${finalPending} Pending आहेत. पुन्हा Sync करा.`:`सर्व Orders Sync Completed! Pending: 0 · Completed: ${finalCompleted}`;
+ }catch(e){document.getElementById("status").textContent="Sync पूर्ण झाले नाही: "+String(e.message||e)+". Pending Orders सुरक्षित आहेत; Code.gs Deploy व Internet तपासा.";}
  finally{syncing=false;b.disabled=false;await renderSaved();}
 }
 document.getElementById("syncNow").onclick=syncPending;
