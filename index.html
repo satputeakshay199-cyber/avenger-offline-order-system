@@ -105,8 +105,28 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 <main>
 <div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span><span id="completedQueue" class="pill">Completed: 0</span><span id="completedAmount" class="pill">Completed Amount: ₹0.00</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div><div class="mobile-entry-link"><button type="button" id="mobileEntryBtn">＋ नवीन Order भरा / Order Entry Form उघडा</button></div></div>
 <form id="orderForm">
-<div class="card"><h2>Order Entry Form – Customer Details</h2><div class="grid" id="customerFields"></div></div>
-<div class="card"><h2>Products</h2><div id="products"></div><div class="actions"><button type="button" class="secondary" id="addProduct">+ Add New Product</button><b id="productsTotal">Order Total: ₹0.00</b></div></div>
+<div class="card"><h2>Order Entry Form – Customer Details</h2><div class="grid" id="customerFields">
+<div><label for="f_customer">Customer Name</label><input id="f_customer" data-name="Customer Name" type="text"></div>
+<div><label for="f_village">Village</label><input id="f_village" data-name="Village" type="text"></div>
+<div><label for="f_dist">Dist</label><input id="f_dist" data-name="Dist" type="text"></div>
+<div><label for="f_tal">Tal</label><input id="f_tal" data-name="Tal" type="text"></div>
+<div><label for="f_contact1">Contact No.1</label><input id="f_contact1" data-name="Contact No.1" type="tel" inputmode="tel"></div>
+<div><label for="f_contact2">Contact No.2</label><input id="f_contact2" data-name="Contact No.2" type="tel" inputmode="tel"></div>
+<div><label for="paymentMode">Value (COD) (Invoice) / Online/Enquiry</label><select id="paymentMode" data-name="Value (COD) (Invoice) / Online/Enquiry"><option value="">-- Select --</option><option value="COD">COD</option><option value="Online">Online</option><option value="Enquiry">Enquiry</option></select></div>
+<div><label for="f_order_taken">Order Taken Name</label><input id="f_order_taken" data-name="Order Taken Name" type="text"></div>
+<div><label for="f_remark">Remark</label><input id="f_remark" data-name="Remark" type="text"></div>
+</div></div>
+<div class="card"><h2>Products</h2><div id="products">
+<div class="product" data-fallback-product="1">
+  <div class="actions" style="justify-content:space-between"><b>Product 1</b><button type="button" class="secondary remove">Remove</button></div>
+  <div class="grid">
+    <div><label>Product Name</label><input data-name="Product Name" type="text"></div>
+    <div><label>Qty</label><input data-name="Qty" type="number" step="any" inputmode="decimal"></div>
+    <div><label>Unit Price</label><input data-name="Unit Price" type="number" step="any" inputmode="decimal"></div>
+    <div><label>Total Amount</label><input data-name="Total Amount" type="text" readonly></div>
+  </div>
+</div>
+</div><div class="actions"><button type="button" class="secondary" id="addProduct">+ Add New Product</button><b id="productsTotal">Order Total: ₹0.00</b></div></div>
 <div class="card"><div class="actions"><button type="submit">Save Order Offline</button><button type="button" class="secondary" id="syncNow">Sync Pending Records</button><button type="button" class="secondary" id="refreshNow">Refresh</button></div><p class="muted">इंटरनेट बंद असले तरी आधी उघडलेले App पुन्हा Refresh केल्यावर Cache मधून उघडेल. Sync होईपर्यंत डेटा या Device मध्ये सुरक्षित राहील.</p></div>
 </form>
 <div class="card"><h2>Saved Orders</h2>
@@ -126,7 +146,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbyipce2qLojBmYOONTNA35j_V5zOajVhPyc_3Y38CqZVTIs3KE5crdzNIUGvjbMvZsk/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
@@ -134,6 +154,7 @@ function field(n,t="text"){const id="f_"+btoa(unescape(encodeURIComponent(n))).r
 document.getElementById("customerFields").innerHTML=customerNames.map(n=>n==="Value (COD) (Invoice) / Online/Enquiry" ? `<div><label for="paymentMode">${n}</label><select id="paymentMode" data-name="${n}"><option value="">-- Select --</option><option value="COD">COD</option><option value="Online">Online</option><option value="Enquiry">Enquiry</option></select></div>` : field(n)).join("");
 let productCount=0;
 let editingOrderId=null;
+document.getElementById("products").replaceChildren();
 function addProduct(){const n=++productCount,b=document.createElement("div");b.className="product";b.innerHTML=`<div class="actions" style="justify-content:space-between"><b>Product ${n}</b><button type="button" class="secondary remove">Remove</button></div><div class="grid">${productNames.map(x=>field(x,x==="Qty"?"number":x==="Unit Price"?"number":"text")).join("")}</div>`;document.getElementById("products").appendChild(b);b.querySelectorAll("input").forEach(x=>x.addEventListener("input",calcTotal));b.querySelector(".remove").onclick=()=>{b.remove();calcTotal();};}
 addProduct();document.getElementById("addProduct").onclick=addProduct;
 function calcTotal(){let t=0;document.querySelectorAll(".product").forEach(p=>{const q=Number(p.querySelector('[data-name="Qty"]').value||0),u=Number(p.querySelector('[data-name="Unit Price"]').value||0),v=q*u;p.querySelector('[data-name="Total Amount"]').value=v.toFixed(2);t+=v;});document.getElementById("productsTotal").textContent="Order Total: ₹"+t.toFixed(2);}
