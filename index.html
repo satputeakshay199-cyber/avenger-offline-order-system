@@ -100,28 +100,6 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
   #orderForm label { min-height: 0; }
 }
 
-
-/* FINAL MOBILE FORM VISIBILITY FIX */
-#orderForm, #customerFields, #products { display:block; visibility:visible; opacity:1; }
-#customerFields.grid { display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-#products .product .grid { display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-#customerFields > div, #products .product .grid > div { display:block !important; min-width:0; }
-#orderForm .field-wrap label { display:block !important; }
-#orderForm input, #orderForm select { display:block !important; }
-@media (max-width: 700px) {
-  #customerFields.grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-  #products .product .grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-  #orderForm .field-wrap { min-width:0; }
-  #orderForm .field-wrap label { min-height:2.4em; font-size:12px; }
-  #orderForm input, #orderForm select { width:100%; min-height:46px; font-size:16px; }
-  #orderForm > .card { display:block !important; }
-  #orderForm > .card:nth-child(2) > .actions { display:flex !important; flex-wrap:wrap; }
-  #orderForm > .card:nth-child(2) > .actions button { width:auto !important; }
-}
-@media (max-width: 360px) {
-  #customerFields.grid, #products .product .grid { grid-template-columns:1fr !important; }
-}
-
 </style></head><body>
 <header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div></header>
 <main>
@@ -152,24 +130,12 @@ const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0y
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
-let fieldIdCounter=0;
-function field(n,t="text"){const id="exField_"+(++fieldIdCounter);return `<div class="field-wrap"><label for="${id}">${n}</label><input id="${id}" data-name="${n}" type="${t}" ${t==="number"?'step="any" inputmode="decimal"':''} autocomplete="off"></div>`;}
+function field(n,t="text"){const id="f_"+btoa(unescape(encodeURIComponent(n))).replace(/=|\+/g,"").replace(/\//g,"_");return `<div><label for="${id}">${n}</label><input id="${id}" data-name="${n}" type="${t}" ${t==="number"?'step="any"':''}></div>`;}
 document.getElementById("customerFields").innerHTML=customerNames.map(n=>n==="Value (COD) (Invoice) / Online/Enquiry" ? `<div><label for="paymentMode">${n}</label><select id="paymentMode" data-name="${n}"><option value="">-- Select --</option><option value="COD">COD</option><option value="Online">Online</option><option value="Enquiry">Enquiry</option></select></div>` : field(n)).join("");
 let productCount=0;
 let editingOrderId=null;
 function addProduct(){const n=++productCount,b=document.createElement("div");b.className="product";b.innerHTML=`<div class="actions" style="justify-content:space-between"><b>Product ${n}</b><button type="button" class="secondary remove">Remove</button></div><div class="grid">${productNames.map(x=>field(x,x==="Qty"?"number":x==="Unit Price"?"number":"text")).join("")}</div>`;document.getElementById("products").appendChild(b);b.querySelectorAll("input").forEach(x=>x.addEventListener("input",calcTotal));b.querySelector(".remove").onclick=()=>{b.remove();calcTotal();};}
 addProduct();document.getElementById("addProduct").onclick=addProduct;
-function ensureFormFieldsVisible(){
-  const customer=document.getElementById("customerFields");
-  if(customer && customer.children.length===0){
-    customer.innerHTML=customerNames.map(n=>n==="Value (COD) (Invoice) / Online/Enquiry"
-      ? `<div><label for="paymentMode">${n}</label><select id="paymentMode" data-name="${n}"><option value="">-- Select --</option><option value="COD">COD</option><option value="Online">Online</option><option value="Enquiry">Enquiry</option></select></div>`
-      : field(n)).join("");
-  }
-  const products=document.getElementById("products");
-  if(products && products.children.length===0) addProduct();
-}
-ensureFormFieldsVisible();
 function calcTotal(){let t=0;document.querySelectorAll(".product").forEach(p=>{const q=Number(p.querySelector('[data-name="Qty"]').value||0),u=Number(p.querySelector('[data-name="Unit Price"]').value||0),v=q*u;p.querySelector('[data-name="Total Amount"]').value=v.toFixed(2);t+=v;});document.getElementById("productsTotal").textContent="Order Total: ₹"+t.toFixed(2);}
 function customerData(){const o={};document.querySelectorAll("#customerFields [data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("AvengerOfflineDB",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("orders"))r.result.createObjectStore("orders",{keyPath:"localId"});};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
@@ -275,7 +241,7 @@ async function syncPending(){
  syncing=true;const b=document.getElementById("syncNow");b.disabled=true;
  try{
   const health=await checkSyncHealth();
-  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V5"){
+  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V5" || !health.sheetReady){
    document.getElementById("status").textContent="Apps Script ची नवीन Code.gs आवृत्ती Deploy झालेली नाही. ZIP मधील Code.gs Replace करून New Version Deploy करा.";
    return;
   }
