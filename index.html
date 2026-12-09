@@ -16,12 +16,30 @@ button{border:0;border-radius:9px;padding:12px 16px;background:var(--green);colo
 button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.55}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.status{padding:10px;border-radius:8px;background:#edf4ef;margin:10px 0;overflow-wrap:anywhere}
 .muted{color:#65766b;font-size:13px}.pill{display:inline-block;background:#e8f2eb;color:#1b6038;padding:5px 9px;border-radius:20px;font-size:12px}
+
+/* Mobile-first form visibility and touch layout */
+#orderForm{display:block!important;visibility:visible!important;width:100%}
+#orderForm .card{display:block;overflow:visible}
+@media(max-width:600px){
+ body{font-size:16px} main{margin:10px auto;padding:0 8px}
+ .card{padding:12px;border-radius:12px;margin-bottom:10px}
+ #customerFields.grid,#orderForm .grid{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+ #orderForm input,#orderForm select{min-height:46px;font-size:16px}
+ #orderForm button{min-height:46px;width:100%;font-size:15px}
+ #orderForm .actions{display:grid;grid-template-columns:1fr;gap:8px}
+ #orderForm .product{padding:10px}
+ #orderForm h2{font-size:19px}
+ .mobile-entry-link{display:block!important}
+ #mobileEntryBtn{width:100%;min-height:48px;font-size:16px;margin-top:10px}
+ #savedList{overflow-wrap:anywhere}
+}
+.mobile-entry-link{display:none}
 </style></head><body>
 <header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div></header>
 <main>
-<div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span><span id="completedQueue" class="pill">Completed: 0</span><span id="completedAmount" class="pill">Completed Amount: ₹0.00</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div></div>
+<div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span><span id="completedQueue" class="pill">Completed: 0</span><span id="completedAmount" class="pill">Completed Amount: ₹0.00</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div><div class="mobile-entry-link"><button type="button" id="mobileEntryBtn">＋ नवीन Order भरा / Order Entry Form उघडा</button></div></div>
 <form id="orderForm">
-<div class="card"><h2>Customer Details</h2><div class="grid" id="customerFields"></div></div>
+<div class="card"><h2>Order Entry Form – Customer Details</h2><div class="grid" id="customerFields"></div></div>
 <div class="card"><h2>Products</h2><div id="products"></div><div class="actions"><button type="button" class="secondary" id="addProduct">+ Add New Product</button><b id="productsTotal">Order Total: ₹0.00</b></div></div>
 <div class="card"><div class="actions"><button type="submit">Save Order Offline</button><button type="button" class="secondary" id="syncNow">Sync Pending Records</button><button type="button" class="secondary" id="refreshNow">Refresh</button></div><p class="muted">इंटरनेट बंद असले तरी आधी उघडलेले App पुन्हा Refresh केल्यावर Cache मधून उघडेल. Sync होईपर्यंत डेटा या Device मध्ये सुरक्षित राहील.</p></div>
 </form>
@@ -42,7 +60,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbwmGR1pfOYVK_IcPXMKagYZDSo1H0V0YBDW_kUgDQzI6Cvf8jtXSs3DH9e9jVuzPD85/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
@@ -170,5 +188,6 @@ document.getElementById("exportCsv").onclick=async()=>{
  '</Table></Worksheet></Workbook>';
  const blob=new Blob([xml],{type:"application/vnd.ms-excel"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="EXHIBITION_Orders_"+new Date().toISOString().slice(0,10)+".xls";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 };
+const mobileEntryBtn=document.getElementById("mobileEntryBtn");if(mobileEntryBtn)mobileEntryBtn.onclick=()=>{document.getElementById("orderForm").scrollIntoView({behavior:"smooth",block:"start"});const first=document.querySelector("#customerFields input, #customerFields select");if(first)setTimeout(()=>first.focus({preventScroll:true}),350);};
 renderSaved();if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));
 </script></body></html>
