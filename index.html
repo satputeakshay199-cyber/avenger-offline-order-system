@@ -65,7 +65,7 @@ document.getElementById("orderForm").onsubmit=async e=>{
  e.target.reset();document.getElementById("products").innerHTML="";productCount=0;addProduct();calcTotal();await renderSaved();
  if(navigator.onLine)syncPending();
 };
-const GAS_URL="PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 function sendViaFrame(order){
  return new Promise((resolve,reject)=>{
   const form=document.createElement("form");form.method="POST";form.action=GAS_URL;form.target="syncFrame";
