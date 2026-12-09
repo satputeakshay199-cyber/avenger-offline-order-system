@@ -19,13 +19,26 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </style></head><body>
 <header><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></header>
 <main>
-<div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div></div>
+<div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span><span id="completedQueue" class="pill">Completed: 0</span><span id="completedAmount" class="pill">Completed Amount: ₹0.00</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div></div>
 <form id="orderForm">
 <div class="card"><h2>Customer Details</h2><div class="grid" id="customerFields"></div></div>
 <div class="card"><h2>Products</h2><div id="products"></div><div class="actions"><button type="button" class="secondary" id="addProduct">+ Add New Product</button><b id="productsTotal">Order Total: ₹0.00</b></div></div>
 <div class="card"><div class="actions"><button type="submit">Save Order Offline</button><button type="button" class="secondary" id="syncNow">Sync Pending Records</button><button type="button" class="secondary" id="refreshNow">Refresh</button></div><p class="muted">इंटरनेट बंद असले तरी आधी उघडलेले App पुन्हा Refresh केल्यावर Cache मधून उघडेल. Sync होईपर्यंत डेटा या Device मध्ये सुरक्षित राहील.</p></div>
 </form>
-<div class="card"><h2>Saved Orders</h2><div class="actions" style="margin-bottom:12px"><button type="button" class="secondary" id="exportCsv">Export CSV (Excel)</button></div><div id="savedList" class="muted">No saved orders yet.</div></div>
+<div class="card"><h2>Saved Orders</h2>
+<div class="grid" style="margin-bottom:12px">
+<div><label for="dateMode">Date Filter</label><select id="dateMode"><option value="today">Today (Auto)</option><option value="all">All Dates</option><option value="custom">Manual Date Range</option></select></div>
+<div><label for="dateFrom">From Date</label><input type="date" id="dateFrom" disabled></div>
+<div><label for="dateTo">To Date</label><input type="date" id="dateTo" disabled></div>
+</div>
+<div class="actions" style="margin-bottom:12px">
+<button type="button" class="secondary view-tab" data-view="all">All Orders</button>
+<button type="button" class="secondary view-tab" data-view="pending">Pending</button>
+<button type="button" class="secondary view-tab" data-view="completed">Completed</button>
+<button type="button" class="secondary" id="exportCsv">Export Excel</button>
+<span id="filterCount" class="pill">Showing: 0</span>
+</div>
+<div id="savedList" class="muted">No saved orders yet.</div></div>
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
@@ -43,18 +56,65 @@ function customerData(){const o={};document.querySelectorAll("#customerFields [d
 function db(){return new Promise((ok,no)=>{const r=indexedDB.open("AvengerOfflineDB",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("orders"))r.result.createObjectStore("orders",{keyPath:"localId"});};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
 async function allOrders(){const d=await db();return new Promise((ok,no)=>{const r=d.transaction("orders").objectStore("orders").getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
 async function putOrder(o){const d=await db();return new Promise((ok,no)=>{const r=d.transaction("orders","readwrite").objectStore("orders").put(o);r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});}
-async function renderSaved(){const a=await allOrders(),pending=a.filter(x=>x.status!=="synced").length;document.getElementById("queue").textContent="Pending: "+pending;const host=document.getElementById("savedList");host.replaceChildren();if(!a.length){host.textContent="No saved orders yet.";return;}a.sort((x,y)=>String(y.createdAt).localeCompare(String(x.createdAt))).forEach(o=>{const d=document.createElement("div");d.className="status";d.textContent=`${o.orderId} · ${o.customer["Customer Name"]||"Customer"} · ${o.products.length} Product(s) · ${o.status==="synced"?"Synced":"Pending"}`;host.appendChild(d);});}
+function dateKey(o){return String(o.orderDate||o.createdAt||"").slice(0,10);}
+function orderAmount(o){if(o.customer&&o.customer["Order Total"]!==undefined&&o.customer["Order Total"]!=="")return Number(o.customer["Order Total"])||0;return (o.products||[]).reduce((s,p)=>s+(Number(p["Total Amount"]||0)),0);}
+let activeView="all";
+function getFilteredOrders(list){
+ const mode=document.getElementById("dateMode").value,from=document.getElementById("dateFrom").value,to=document.getElementById("dateTo").value;
+ const today=new Date().toLocaleDateString("en-CA");
+ return list.filter(o=>{const d=dateKey(o);if(mode==="today"&&d!==today)return false;if(mode==="custom"&&((from&&d<from)||(to&&d>to)))return false;if(activeView==="pending"&&o.status==="synced")return false;if(activeView==="completed"&&o.status!=="synced")return false;return true;});
+}
+async function renderSaved(){
+ const a=await allOrders(),pending=a.filter(x=>x.status!=="synced"),completed=a.filter(x=>x.status==="synced");
+ const completedAmount=completed.reduce((s,o)=>s+orderAmount(o),0);
+ document.getElementById("queue").textContent="Pending: "+pending.length;
+ document.getElementById("completedQueue").textContent="Completed: "+completed.length;
+ document.getElementById("completedAmount").textContent="Completed Amount: ₹"+completedAmount.toFixed(2);
+ const filtered=getFilteredOrders(a);
+ document.getElementById("filterCount").textContent="Showing: "+filtered.length;
+ document.querySelectorAll(".view-tab").forEach(b=>{b.style.background=b.dataset.view===activeView?"#123d2a":"#e5eee8";b.style.color=b.dataset.view===activeView?"#fff":"#123d2a";});
+ const host=document.getElementById("savedList");host.replaceChildren();
+ if(!filtered.length){host.textContent=activeView==="completed"?"अजून कोणतेही Order Sync Completed झालेले नाहीत.":"या Filter मध्ये Orders नाहीत.";return;}
+ filtered.sort((x,y)=>String(y.createdAt).localeCompare(String(x.createdAt))).forEach(o=>{
+  const d=document.createElement("div");d.className="status";
+  const info=document.createElement("div");
+  info.textContent=`${o.orderId} · ${o.customer["Customer Name"]||"Customer"} · ${o.products.length} Product(s) · ${dateKey(o)} · ${o.status==="synced"?"Sync Completed":"Pending"} · Amount: ₹${orderAmount(o).toFixed(2)}`;
+  const del=document.createElement("button");del.type="button";del.className="secondary";del.textContent="Delete Order";del.style.marginTop="8px";del.onclick=()=>deleteOrderLocal(o);
+  d.append(info,del);host.appendChild(d);
+ });
+}
+async function deleteOrderLocal(order){
+ if(!confirm("हा Order कायमचा Delete करायचा आहे का? Google Sheet मधूनही Delete करण्याचा प्रयत्न केला जाईल."))return;
+ document.getElementById("status").textContent="Order Delete होत आहे…";
+ try{
+  if(order.status==="synced"&&navigator.onLine){
+   await postPayload({action:"deleteOrder",orderId:order.orderId});
+   let stillThere=await checkOrderOnServer(order.orderId);
+   if(stillThere){document.getElementById("status").textContent="Google Sheet मधून Delete पुष्टी मिळाली नाही. Local Order ठेवला आहे.";return;}
+  }else if(order.status==="synced"&&!navigator.onLine){
+   document.getElementById("status").textContent="Synced Order Delete करण्यासाठी Internet आवश्यक आहे.";return;
+  }
+  const d=await db();await new Promise((ok,no)=>{const r=d.transaction("orders","readwrite").objectStore("orders").delete(order.localId);r.onsuccess=ok;r.onerror=()=>no(r.error);});
+  document.getElementById("status").textContent="Order Delete झाला.";await renderSaved();
+ }catch(e){document.getElementById("status").textContent="Delete पूर्ण झाले नाही. पुन्हा प्रयत्न करा.";}
+}
 function updateNet(){document.getElementById("net").textContent=navigator.onLine?"Online":"Offline";}window.addEventListener("online",()=>{updateNet();syncPending();});window.addEventListener("offline",updateNet);updateNet();
-document.getElementById("orderForm").onsubmit=async e=>{e.preventDefault();let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];const id="EX-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();const total=products.reduce((s,p)=>s+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);const item={localId:id,orderId:id,customer,products,status:"pending",createdAt:new Date().toISOString()};await putOrder(item);document.getElementById("status").textContent="Order या Device मध्ये सुरक्षित Save झाला. Sync Pending.";e.target.reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();await renderSaved();if(navigator.onLine)syncPending();};
+document.getElementById("orderForm").onsubmit=async e=>{e.preventDefault();let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];const id="EX-"+new Date().toISOString().slice(0,10).replace(/-/g,"")+"-"+crypto.randomUUID().slice(0,8).toUpperCase();const total=products.reduce((s,p)=>s+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);const now=new Date();customer["Order Date"]=now.toISOString().slice(0,10);const item={localId:id,orderId:id,customer,products,status:"pending",createdAt:now.toISOString(),orderDate:now.toISOString().slice(0,10)};await putOrder(item);document.getElementById("status").textContent="Order या Device मध्ये सुरक्षित Save झाला. Sync Pending.";e.target.reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();await renderSaved();if(navigator.onLine)syncPending();};
 function checkOrderOnServer(id){return new Promise(resolve=>{const cb="exCheck_"+Date.now()+"_"+Math.random().toString(36).slice(2),s=document.createElement("script");let done=false;const finish=v=>{if(done)return;done=true;try{delete window[cb];}catch(e){}s.remove();resolve(!!v);};window[cb]=x=>finish(x&&x.ok&&x.found);s.onerror=()=>finish(false);s.src=GAS_URL+"?checkOrderId="+encodeURIComponent(id)+"&callback="+cb+"&_="+Date.now();document.body.appendChild(s);setTimeout(()=>finish(false),8000);});}
-function postOrder(o){return new Promise(resolve=>{const f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(o);f.appendChild(i);document.body.appendChild(f);try{f.submit();resolve(true);}catch(e){resolve(false);}setTimeout(()=>f.remove(),3000);});}
+function postPayload(payload){return new Promise(resolve=>{const f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(payload);f.appendChild(i);document.body.appendChild(f);try{f.submit();resolve(true);}catch(e){resolve(false);}setTimeout(()=>f.remove(),3000);});}
+function postOrder(o){return postPayload(o);}
 let syncing=false;
-async function syncPending(){if(syncing)return;if(!navigator.onLine){document.getElementById("status").textContent="Internet नाही. Order या Device मध्ये सुरक्षित आहे; Internet आल्यावर Sync करा.";return;}syncing=true;const b=document.getElementById("syncNow");b.disabled=true;let done=0,pending=0;try{const list=(await allOrders()).filter(x=>x.status!=="synced");if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync झाले आहेत.";return;}for(const o of list){document.getElementById("status").textContent="Sync तपासत आहे: "+o.orderId;await postOrder(o);let found=false;for(let n=0;n<12&&!found;n++){await new Promise(r=>setTimeout(r,2000));found=await checkOrderOnServer(o.orderId);}if(found){o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);done++;}else pending++;}document.getElementById("status").textContent=pending?`${done} Sync झाले; ${pending} Pending आहेत. डेटा सुरक्षित आहे. पुन्हा Sync करा.`:`यशस्वी! ${done} Order(s) Google Sheets मध्ये Sync झाले.`;}catch(e){document.getElementById("status").textContent="Sync पुष्टी मिळाली नाही. डेटा सुरक्षित आहे; पुन्हा प्रयत्न करा.";}finally{syncing=false;b.disabled=false;await renderSaved();}}
-document.getElementById("syncNow").onclick=syncPending;document.getElementById("refreshNow").onclick=()=>location.reload();
+async function syncPending(){if(syncing)return;if(!navigator.onLine){document.getElementById("status").textContent="Internet नाही. Order या Device मध्ये सुरक्षित आहे; Internet आल्यावर Sync करा.";return;}syncing=true;const b=document.getElementById("syncNow");b.disabled=true;let done=0,pending=0;try{const list=(await allOrders()).filter(x=>x.status!=="synced");if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync झाले आहेत.";return;}for(const o of list){document.getElementById("status").textContent="Sync तपासत आहे: "+o.orderId;await postOrder(o);let found=false;for(let n=0;n<12&&!found;n++){await new Promise(r=>setTimeout(r,2000));found=await checkOrderOnServer(o.orderId);}if(found){o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);done++;await renderSaved();}else pending++;}document.getElementById("status").textContent=pending?`${done} Sync झाले; ${pending} Pending आहेत. डेटा सुरक्षित आहे. पुन्हा Sync करा.`:`यशस्वी! ${done} Order(s) Google Sheets मध्ये Sync झाले.`;}catch(e){document.getElementById("status").textContent="Sync पुष्टी मिळाली नाही. डेटा सुरक्षित आहे; पुन्हा प्रयत्न करा.";}finally{syncing=false;b.disabled=false;await renderSaved();}}
+document.getElementById("syncNow").onclick=syncPending;
+document.getElementById("refreshNow").onclick=async()=>{document.getElementById("status").textContent="Refreshing…";await renderSaved();location.reload();};
+document.getElementById("dateMode").onchange=()=>{const custom=document.getElementById("dateMode").value==="custom";document.getElementById("dateFrom").disabled=!custom;document.getElementById("dateTo").disabled=!custom;renderSaved();};
+document.getElementById("dateFrom").onchange=renderSaved;
+document.getElementById("dateTo").onchange=renderSaved;
+document.querySelectorAll(".view-tab").forEach(b=>b.onclick=()=>{activeView=b.dataset.view;renderSaved();});
 function xmlEscape(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
 document.getElementById("exportCsv").textContent="Export Excel";
 document.getElementById("exportCsv").onclick=async()=>{
- const orders=await allOrders();if(!orders.length){alert("Export करण्यासाठी Orders उपलब्ध नाहीत.");return;}
+ const orders=getFilteredOrders(await allOrders());if(!orders.length){alert("या Date Filter मध्ये Export करण्यासाठी Orders उपलब्ध नाहीत.");return;}
  const rows=[HEADERS];
  orders.forEach(o=>{const items=o.products&&o.products.length?o.products:[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];items.forEach(p=>{const r={...o.customer,...p};r["Order No"]=o.orderId;r["OrderID_Helper"]=o.orderId;rows.push(HEADERS.map(h=>r[h]??""));});});
  const xml='<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>'+
