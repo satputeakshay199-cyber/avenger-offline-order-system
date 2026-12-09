@@ -108,7 +108,45 @@ function checkOrderOnServer(id){return checkOrdersOnServer([id]).then(a=>a.inclu
 function postPayload(payload){return new Promise(resolve=>{const f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(payload);f.appendChild(i);document.body.appendChild(f);try{f.submit();resolve(true);}catch(e){resolve(false);}setTimeout(()=>f.remove(),5000);});}
 function postOrder(o){return postPayload(o);}
 let syncing=false;
-async function syncPending(){if(syncing)return;if(!navigator.onLine){document.getElementById("status").textContent="Internet नाही. Order या Device मध्ये सुरक्षित आहे; Internet आल्यावर Sync करा.";return;}syncing=true;const b=document.getElementById("syncNow");b.disabled=true;try{const list=(await allOrders()).filter(x=>x.status!=="synced");if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync झाले आहेत. Pending: 0";return;}let totalDone=0;for(let offset=0;offset<list.length;offset+=100){const batch=list.slice(offset,offset+100),ids=batch.map(o=>o.orderId);document.getElementById("status").textContent=`${offset+1}-${offset+batch.length} / ${list.length} Orders Sync होत आहेत…`;await postPayload({action:"syncBatch",orders:batch});let found=[];for(let n=0;n<20&&found.length<ids.length;n++){await new Promise(r=>setTimeout(r,n===0?500:700));found=await checkOrdersOnServer(ids);if(found.length){const set=new Set(found);for(const o of batch){if(set.has(o.orderId)&&o.status!=="synced"){o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);totalDone++;}}await renderSaved();document.getElementById("status").textContent=`Sync Completed: ${totalDone} · Pending: ${list.length-totalDone}`;}}}const finalPending=(await allOrders()).filter(x=>x.status!=="synced").length;document.getElementById("status").textContent=finalPending?`${totalDone} Sync Completed · Pending: ${finalPending}. पुन्हा Sync करा.`:`सर्व Orders Sync Completed! Pending: 0 · Completed: ${(await allOrders()).filter(x=>x.status==="synced").length}`;}catch(e){document.getElementById("status").textContent="Sync पुष्टी मिळाली नाही. डेटा सुरक्षित आहे; पुन्हा प्रयत्न करा.";}finally{syncing=false;b.disabled=false;await renderSaved();}}
+async function syncPending(){
+ if(syncing)return;
+ if(!navigator.onLine){document.getElementById("status").textContent="Internet नाही. Order या Device मध्ये सुरक्षित आहे; Internet आल्यावर Sync करा.";return;}
+ syncing=true;const b=document.getElementById("syncNow");b.disabled=true;
+ try{
+  const list=(await allOrders()).filter(x=>x.status!=="synced");
+  if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync झाले आहेत. Pending: 0";return;}
+  let totalDone=0;
+  for(let offset=0;offset<list.length;offset+=100){
+   const batch=list.slice(offset,offset+100),ids=batch.map(o=>o.orderId);
+   document.getElementById("status").textContent=`${offset+1}-${offset+batch.length} / ${list.length} Orders Sync होत आहेत…`;
+   await postPayload({action:"syncBatch",orders:batch});
+   const confirmed=new Set();
+   // Poll server confirmation; update local status/count immediately for each confirmed order.
+   const deadline=Date.now()+60000; let delay=350;
+   while(confirmed.size<ids.length && Date.now()<deadline){
+    const found=await checkOrdersOnServer(ids.filter(id=>!confirmed.has(id)));
+    if(found.length){
+     const foundSet=new Set(found);
+     for(const o of batch){
+      if(foundSet.has(o.orderId)&&!confirmed.has(o.orderId)){
+       confirmed.add(o.orderId);o.status="synced";o.syncedAt=new Date().toISOString();await putOrder(o);totalDone++;
+       await renderSaved();
+       const allNow=await allOrders();
+       const pendingNow=allNow.filter(x=>x.status!=="synced").length;
+       const completedNow=allNow.filter(x=>x.status==="synced").length;
+       document.getElementById("status").textContent=`Sync Completed: ${completedNow} · Pending: ${pendingNow}`;
+      }
+     }
+    }
+    if(confirmed.size<ids.length){await new Promise(r=>setTimeout(r,delay));delay=Math.min(Math.round(delay*1.5),1500);}
+   }
+   if(confirmed.size<ids.length)break;
+  }
+  const allFinal=await allOrders(),finalPending=allFinal.filter(x=>x.status!=="synced").length,finalCompleted=allFinal.filter(x=>x.status==="synced").length;
+  document.getElementById("status").textContent=finalPending?`${totalDone} Sync Completed · ${finalPending} Pending आहेत. डेटा सुरक्षित आहे. पुन्हा Sync करा.`:`सर्व Orders Sync Completed! Pending: 0 · Completed: ${finalCompleted}`;
+ }catch(e){document.getElementById("status").textContent="Sync पुष्टी मिळाली नाही. डेटा सुरक्षित आहे; पुन्हा प्रयत्न करा.";}
+ finally{syncing=false;b.disabled=false;await renderSaved();}
+}
 document.getElementById("syncNow").onclick=syncPending;
 document.getElementById("refreshNow").onclick=async()=>{document.getElementById("status").textContent="Refreshing…";await renderSaved();location.reload();};
 document.getElementById("dateMode").onchange=()=>{const custom=document.getElementById("dateMode").value==="custom";document.getElementById("dateFrom").disabled=!custom;document.getElementById("dateTo").disabled=!custom;renderSaved();};
