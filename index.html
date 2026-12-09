@@ -126,7 +126,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbwtF5p8Xu1W3jyY6AmKJVTI92IDEueo0Xl9LhpJsg9zIbdlaexbVQ0UzMg_b4ZwLiXc/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
@@ -241,7 +241,7 @@ async function syncPending(){
  syncing=true;const b=document.getElementById("syncNow");b.disabled=true;
  try{
   const health=await checkSyncHealth();
-  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V4"){
+  if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V5"){
    document.getElementById("status").textContent="Apps Script ची नवीन Code.gs आवृत्ती Deploy झालेली नाही. ZIP मधील Code.gs Replace करून New Version Deploy करा.";
    return;
   }
