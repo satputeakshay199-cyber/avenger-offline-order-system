@@ -136,28 +136,8 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
   #orderForm .product .grid { grid-template-columns:1fr !important; }
 }
 
-
-.auth-panel{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;background:#f3f6f4}
-.auth-card{width:min(420px,100%);background:#fff;border:1px solid #dce5df;border-radius:16px;padding:22px;box-shadow:0 8px 28px rgba(0,0,0,.06)}
-.auth-card h2{margin:8px 0}.auth-card label{margin-top:12px}.auth-card input{margin-bottom:4px}.auth-card button{width:100%;margin-top:14px}.auth-logo{width:74px;height:74px;object-fit:contain}
-#memberAdmin{display:none}.admin-only{display:none!important}body.is-admin .admin-only{display:inline-flex!important}
-#memberAdmin .grid{align-items:end}.user-row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #e5eee8;padding:9px 0;flex-wrap:wrap}
 </style></head><body>
-
-<div id="loginPanel" class="auth-panel">
-  <div class="auth-card">
-    <img src="./palvi-agrico-logo.png" alt="Palvi Agrico" class="auth-logo">
-    <h2>EXHIBITION Login</h2>
-    <p class="muted">Admin किंवा Member Username आणि Password वापरून Login करा.</p>
-    <label for="loginUsername">Username</label><input id="loginUsername" autocomplete="username" placeholder="Username">
-    <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password">
-    <button type="button" id="loginButton">Login</button>
-    <button type="button" id="forgotAdminBtn" class="secondary">Forgot Admin ID / Password?</button>
-    <div id="loginMessage" class="status" aria-live="polite"></div>
-  </div>
-</div>
-<div id="appShell" hidden>
-<header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div><button type="button" id="logoutBtn" class="secondary" style="margin-left:auto">Logout</button></header>
+<header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div></header>
 <main>
 <div class="card"><div class="actions" style="justify-content:space-between"><span id="net" class="pill">Connection तपासत आहे…</span><span id="queue" class="pill">Pending: 0</span><span id="completedQueue" class="pill">Completed: 0</span><span id="completedAmount" class="pill">Completed Amount: ₹0.00</span></div><div id="status" class="status">डेटा आधी या Device मध्ये Save होईल.</div><div class="mobile-entry-link"><button type="button" id="mobileEntryBtn">＋ नवीन Order भरा / Order Entry Form उघडा</button></div></div>
 <form id="orderForm">
@@ -199,18 +179,8 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 <span id="filterCount" class="pill">Showing: 0</span>
 </div>
 <div id="savedList" class="muted">No saved orders yet.</div></div>
-<div id="memberAdmin" class="card admin-only">
-  <h2>Member Management (Admin Only)</h2>
-  <div class="grid">
-    <div><label for="newMemberUsername">New Member Username</label><input id="newMemberUsername" placeholder="उदा. member01"></div>
-    <div><label for="newMemberPassword">Temporary Password (किमान 10 अक्षरे)</label><input id="newMemberPassword" type="password" placeholder="नवीन Password"></div>
-    <div><button type="button" id="createMemberBtn">Add Member</button></div>
-  </div>
-  <div id="memberList" class="muted">Members लोड होत आहेत…</div>
-</div>
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
-</div><!-- appShell -->
 <script>
 const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
@@ -275,15 +245,14 @@ function loadOrderForEdit(order){
  document.getElementById("orderForm").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function resetEntryForm(){editingOrderId=null;document.getElementById("orderForm").reset();document.getElementById("products").replaceChildren();productCount=0;addProduct();calcTotal();document.querySelector('#orderForm button[type="submit"]').textContent="Save Order Offline";}
-async function getOrderFromServer(orderId){return await postPayload({action:"getOrder",orderId});}
+async function getOrderFromServer(orderId){return await jsonpRequest({getOrder:orderId},15000);}
 function serverOrderMatches(server,customer,products){if(!server||!server.ok||!Array.isArray(server.products)||server.products.length!==products.length)return false;const keys=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];for(const k of keys)if(String((server.customer||{})[k]||"")!==String(customer[k]||""))return false;return products.every((p,i)=>productNames.every(k=>String((server.products[i]||{})[k]||"")===String(p[k]||"")));}
 async function deleteOrderLocal(order){
  if(!confirm("हा Order कायमचा Delete करायचा आहे का? Google Sheet मधूनही Delete करण्याचा प्रयत्न केला जाईल."))return;
  document.getElementById("status").textContent="Order Delete होत आहे…";
  try{
   if(order.status==="synced"&&navigator.onLine){
-   const delRes=await postPayload({action:"deleteOrder",orderId:order.orderId});
-   if(!delRes||!delRes.ok){document.getElementById("status").textContent="Delete नाकारले: "+(delRes&&delRes.error||"Server response नाही");return;}
+   await postPayload({action:"deleteOrder",orderId:order.orderId});
    let stillThere=await checkOrderOnServer(order.orderId);
    if(stillThere){document.getElementById("status").textContent="Google Sheet मधून Delete पुष्टी मिळाली नाही. Local Order ठेवला आहे.";return;}
   }else if(order.status==="synced"&&!navigator.onLine){
@@ -308,8 +277,7 @@ document.getElementById("orderForm").onsubmit=async e=>{
   if(old.status==="synced"){
    if(!navigator.onLine){document.getElementById("status").textContent="Synced Order Update करण्यासाठी Internet आवश्यक आहे.";return;}
    document.getElementById("status").textContent="Google Sheet मध्ये Order Update होत आहे…";
-   const updateRes=await postPayload({action:"updateOrder",orderId:id,customer,products});
-   if(!updateRes||!updateRes.ok){document.getElementById("status").textContent="Update नाकारले: "+(updateRes&&updateRes.error||"Server response नाही");return;}
+   await postPayload({action:"updateOrder",orderId:id,customer,products});
    let confirmed=false;const until=Date.now()+30000;
    while(Date.now()<until){const server=await getOrderFromServer(id);if(serverOrderMatches(server,customer,products)){confirmed=true;break;}await new Promise(r=>setTimeout(r,900));}
    if(!confirmed){document.getElementById("status").textContent="Server Update ची पुष्टी मिळाली नाही. Local जुना Order सुरक्षित ठेवला आहे; पुन्हा प्रयत्न करा.";return;}
@@ -322,11 +290,9 @@ document.getElementById("orderForm").onsubmit=async e=>{
 };
 function jsonpRequest(params, timeoutMs=15000){return new Promise(resolve=>{const cb="exCb_"+Date.now()+"_"+Math.random().toString(36).slice(2),script=document.createElement("script");let done=false;const finish=value=>{if(done)return;done=true;try{delete window[cb];}catch(e){}script.remove();resolve(value||null);};window[cb]=data=>finish(data);script.onerror=()=>finish(null);const query=new URLSearchParams({...params,callback:cb,_:String(Date.now())});script.src=GAS_URL+"?"+query.toString();document.body.appendChild(script);setTimeout(()=>finish(null),timeoutMs);});}
 async function checkSyncHealth(){return await jsonpRequest({syncHealth:"1"},12000);}
-function checkOrdersOnServer(ids){if(!ids.length)return Promise.resolve([]);return postPayload({action:"checkOrderIds",ids}).then(x=>x&&x.ok&&Array.isArray(x.foundIds)?x.foundIds:[]);}
+function checkOrdersOnServer(ids){if(!ids.length)return Promise.resolve([]);return jsonpRequest({checkOrderIds:ids.join(",")},15000).then(x=>x&&x.ok&&Array.isArray(x.foundIds)?x.foundIds:[]);}
 function checkOrderOnServer(id){return checkOrdersOnServer([id]).then(a=>a.includes(id));}
-let apiPending=[];
-window.addEventListener("message",ev=>{if(!ev.data||ev.data.type!=="EXHIBITION_API_RESPONSE")return;const item=apiPending.shift();if(item){clearTimeout(item.timer);item.form.remove();item.resolve(ev.data.payload);}});
-function postPayload(payload){return new Promise(resolve=>{const frame=document.getElementById("syncFrame"),f=document.createElement("form");const body={...payload};if(body.action!=="login"&&body.action!=="me"&&body.action!=="logout")body.token=authToken||"";else if(body.action==="me"||body.action==="logout")body.token=authToken||body.token||"";f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(body);f.appendChild(i);document.body.appendChild(f);const item={resolve,form:f,timer:setTimeout(()=>{const ix=apiPending.indexOf(item);if(ix>=0)apiPending.splice(ix,1);f.remove();resolve({ok:false,error:"SERVER_TIMEOUT"});},20000)};apiPending.push(item);try{f.submit();}catch(e){clearTimeout(item.timer);apiPending=apiPending.filter(x=>x!==item);f.remove();resolve({ok:false,error:String(e)});}});}
+function postPayload(payload){return new Promise(resolve=>{const frame=document.getElementById("syncFrame"),f=document.createElement("form");f.method="POST";f.action=GAS_URL;f.target="syncFrame";f.style.display="none";const i=document.createElement("input");i.type="hidden";i.name="payload";i.value=JSON.stringify(payload);f.appendChild(i);document.body.appendChild(f);let settled=false;const finish=v=>{if(settled)return;settled=true;resolve(v);};const oldLoad=frame.onload;frame.onload=()=>{frame.onload=oldLoad;finish(true);};try{f.submit();}catch(e){finish(false);}setTimeout(()=>{f.remove();finish(true);},1200);});}
 function postOrder(o){return postPayload(o);}
 let syncing=false;
 async function syncPending(){
@@ -353,8 +319,7 @@ async function syncPending(){
   for(let offset=0;offset<list.length;offset+=100){
    const batch=list.slice(offset,offset+100),ids=batch.map(o=>o.orderId),confirmed=new Set();
    document.getElementById("status").textContent=`${offset+1}-${offset+batch.length} / ${list.length} Orders Sync होत आहेत…`;
-   const syncRes=await postPayload({action:"syncBatch",orders:batch});
-   if(!syncRes||!syncRes.ok)throw new Error(syncRes&&syncRes.error||"Batch Sync failed");
+   await postPayload({action:"syncBatch",orders:batch});
    let delay=700,attempt=0,lastPost=Date.now();const deadline=Date.now()+90000;
    while(confirmed.size<ids.length&&Date.now()<deadline){
     const missing=ids.filter(id=>!confirmed.has(id));
@@ -369,7 +334,7 @@ async function syncPending(){
      delay=700;
     }
     if(confirmed.size<ids.length){
-     if(Date.now()-lastPost>12000){const retryRes=await postPayload({action:"syncBatch",orders:batch.filter(o=>!confirmed.has(o.orderId))});if(!retryRes||!retryRes.ok)throw new Error(retryRes&&retryRes.error||"Retry Sync failed");lastPost=Date.now();}
+     if(Date.now()-lastPost>12000){await postPayload({action:"syncBatch",orders:batch.filter(o=>!confirmed.has(o.orderId))});lastPost=Date.now();}
      await new Promise(r=>setTimeout(r,delay));delay=Math.min(Math.round(delay*1.45),2500);attempt++;
     }
    }
@@ -398,22 +363,6 @@ document.getElementById("exportCsv").onclick=async()=>{
  '</Table></Worksheet></Workbook>';
  const blob=new Blob([xml],{type:"application/vnd.ms-excel"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="EXHIBITION_Orders_"+new Date().toISOString().slice(0,10)+".xls";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 };
-
-let authToken=localStorage.getItem("exh_auth_token")||"";
-let authUser=JSON.parse(localStorage.getItem("exh_auth_user")||"null");
-function applyRole(){const admin=authUser&&authUser.role==="admin";document.body.classList.toggle("is-admin",!!admin);document.getElementById("exportCsv").style.display=admin?"inline-flex":"none";document.getElementById("memberAdmin").style.display=admin?"block":"none";document.getElementById("loginPanel").style.display="none";document.getElementById("appShell").hidden=false;}
-function showLogin(msg){document.getElementById("appShell").hidden=true;document.getElementById("loginPanel").style.display="flex";document.getElementById("loginMessage").textContent=msg||"";}
-async function doLogin(){const username=document.getElementById("loginUsername").value.trim(),password=document.getElementById("loginPassword").value;document.getElementById("loginMessage").textContent="Login तपासत आहे…";const r=await postPayload({action:"login",username,password});if(!r||!r.ok){document.getElementById("loginMessage").textContent=(r&&r.error)||"Login failed";return;}authToken=r.token;authUser=r.user;localStorage.setItem("exh_auth_token",authToken);localStorage.setItem("exh_auth_user",JSON.stringify(authUser));document.getElementById("loginPassword").value="";applyRole();await renderSaved();if(authUser.role==="admin")loadMembers();}
-async function loadMembers(){const r=await postPayload({action:"listUsers"});const host=document.getElementById("memberList");host.replaceChildren();if(!r||!r.ok){host.textContent="Members load झाले नाहीत: "+(r&&r.error||"");return;}r.users.forEach(u=>{const row=document.createElement("div");row.className="user-row";const label=document.createElement("span");label.textContent=u.username+" · "+u.role+" · "+(u.active?"Active":"Disabled");const actions=document.createElement("div");actions.className="actions";const toggle=document.createElement("button");toggle.type="button";toggle.className="secondary";toggle.textContent=u.active?"Disable":"Enable";toggle.disabled=u.role==="admin";toggle.onclick=async()=>{const x=await postPayload({action:"setUserActive",username:u.username,active:!u.active});if(x&&x.ok)loadMembers();else alert(x&&x.error||"Update failed");};const reset=document.createElement("button");reset.type="button";reset.className="secondary";reset.textContent="Reset Password";reset.disabled=u.role==="admin";reset.onclick=async()=>{const pw=prompt("नवीन Password (किमान 10 अक्षरे) टाका:");if(!pw)return;const x=await postPayload({action:"resetPassword",username:u.username,password:pw});alert(x&&x.ok?"Password Reset झाला.":(x&&x.error||"Failed"));};actions.append(toggle,reset);row.append(label,actions);host.append(row);});}
-document.getElementById("loginButton").onclick=doLogin;
-document.getElementById("forgotAdminBtn").onclick=()=>{
-  alert("Admin ID / Password विसरल्यास:\n\n1. Google Apps Script Editor उघडा.\n2. Code.gs मध्ये ADMIN_RECOVERY_USERNAME = \"admin\" हे तुमच्या नवीन Admin ID ने बदला (ID बदलायची नसेल तर admin ठेवा).\n3. Function dropdown मधून recoverAdminCredentials निवडा आणि Run करा.\n4. Execution log मधून नवीन Username आणि Password कॉपी करा.\n5. पुन्हा Login करा.\n\nही प्रक्रिया फक्त Spreadsheet / Apps Script Owner ने करावी. Member किंवा सार्वजनिक Website वरून Admin Reset करता येत नाही.");
-};
-document.getElementById("logoutBtn").onclick=async()=>{await postPayload({action:"logout"});authToken="";authUser=null;localStorage.removeItem("exh_auth_token");localStorage.removeItem("exh_auth_user");showLogin("Logout झाले.");};
-document.getElementById("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
-document.getElementById("createMemberBtn").onclick=async()=>{const username=document.getElementById("newMemberUsername").value.trim(),password=document.getElementById("newMemberPassword").value;const r=await postPayload({action:"createUser",username,password,role:"member"});if(r&&r.ok){document.getElementById("newMemberUsername").value="";document.getElementById("newMemberPassword").value="";loadMembers();alert("Member तयार झाला: "+username);}else alert(r&&r.error||"Member create झाला नाही.");};
-async function restoreSession(){if(!authToken||!authUser){showLogin("");return;}if(!navigator.onLine){applyRole();document.getElementById("status").textContent="Offline mode: आधीच्या Login Device वर Local Data Entry सुरू आहे. Sync साठी Internet आवश्यक आहे.";await renderSaved();return;}const r=await postPayload({action:"me",token:authToken});if(!r||!r.ok){authToken="";authUser=null;localStorage.removeItem("exh_auth_token");localStorage.removeItem("exh_auth_user");showLogin("Session संपले आहे. पुन्हा Login करा.");return;}authUser=r.user;localStorage.setItem("exh_auth_user",JSON.stringify(authUser));applyRole();if(authUser.role==="admin")loadMembers();await renderSaved();}
-
 const mobileEntryBtn=document.getElementById("mobileEntryBtn");if(mobileEntryBtn)mobileEntryBtn.onclick=()=>{document.getElementById("orderForm").scrollIntoView({behavior:"smooth",block:"start"});const first=document.querySelector("#customerFields input, #customerFields select");if(first)setTimeout(()=>first.focus({preventScroll:true}),350);};
-restoreSession();if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));
+renderSaved();if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));
 </script></body></html>
