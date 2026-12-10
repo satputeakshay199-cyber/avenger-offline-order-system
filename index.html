@@ -152,6 +152,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
     <label for="loginUsername">Username</label><input id="loginUsername" autocomplete="username" placeholder="Username">
     <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password">
     <button type="button" id="loginButton">Login</button>
+    <button type="button" id="forgotAdminBtn" class="secondary">Forgot Admin ID / Password?</button>
     <div id="loginMessage" class="status" aria-live="polite"></div>
   </div>
 </div>
@@ -211,7 +212,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 </div><!-- appShell -->
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbya2ueKcGHTr-Qv8SB6y-e6ZduutmOgCGxxR2G7_ppUf5BKIlrPrfw0eQnzBWyF5jpg/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
@@ -405,6 +406,9 @@ function showLogin(msg){document.getElementById("appShell").hidden=true;document
 async function doLogin(){const username=document.getElementById("loginUsername").value.trim(),password=document.getElementById("loginPassword").value;document.getElementById("loginMessage").textContent="Login तपासत आहे…";const r=await postPayload({action:"login",username,password});if(!r||!r.ok){document.getElementById("loginMessage").textContent=(r&&r.error)||"Login failed";return;}authToken=r.token;authUser=r.user;localStorage.setItem("exh_auth_token",authToken);localStorage.setItem("exh_auth_user",JSON.stringify(authUser));document.getElementById("loginPassword").value="";applyRole();await renderSaved();if(authUser.role==="admin")loadMembers();}
 async function loadMembers(){const r=await postPayload({action:"listUsers"});const host=document.getElementById("memberList");host.replaceChildren();if(!r||!r.ok){host.textContent="Members load झाले नाहीत: "+(r&&r.error||"");return;}r.users.forEach(u=>{const row=document.createElement("div");row.className="user-row";const label=document.createElement("span");label.textContent=u.username+" · "+u.role+" · "+(u.active?"Active":"Disabled");const actions=document.createElement("div");actions.className="actions";const toggle=document.createElement("button");toggle.type="button";toggle.className="secondary";toggle.textContent=u.active?"Disable":"Enable";toggle.disabled=u.role==="admin";toggle.onclick=async()=>{const x=await postPayload({action:"setUserActive",username:u.username,active:!u.active});if(x&&x.ok)loadMembers();else alert(x&&x.error||"Update failed");};const reset=document.createElement("button");reset.type="button";reset.className="secondary";reset.textContent="Reset Password";reset.disabled=u.role==="admin";reset.onclick=async()=>{const pw=prompt("नवीन Password (किमान 10 अक्षरे) टाका:");if(!pw)return;const x=await postPayload({action:"resetPassword",username:u.username,password:pw});alert(x&&x.ok?"Password Reset झाला.":(x&&x.error||"Failed"));};actions.append(toggle,reset);row.append(label,actions);host.append(row);});}
 document.getElementById("loginButton").onclick=doLogin;
+document.getElementById("forgotAdminBtn").onclick=()=>{
+  alert("Admin ID / Password विसरल्यास:\n\n1. Google Apps Script Editor उघडा.\n2. Code.gs मध्ये ADMIN_RECOVERY_USERNAME = \"admin\" हे तुमच्या नवीन Admin ID ने बदला (ID बदलायची नसेल तर admin ठेवा).\n3. Function dropdown मधून recoverAdminCredentials निवडा आणि Run करा.\n4. Execution log मधून नवीन Username आणि Password कॉपी करा.\n5. पुन्हा Login करा.\n\nही प्रक्रिया फक्त Spreadsheet / Apps Script Owner ने करावी. Member किंवा सार्वजनिक Website वरून Admin Reset करता येत नाही.");
+};
 document.getElementById("logoutBtn").onclick=async()=>{await postPayload({action:"logout"});authToken="";authUser=null;localStorage.removeItem("exh_auth_token");localStorage.removeItem("exh_auth_user");showLogin("Logout झाले.");};
 document.getElementById("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
 document.getElementById("createMemberBtn").onclick=async()=>{const username=document.getElementById("newMemberUsername").value.trim(),password=document.getElementById("newMemberPassword").value;const r=await postPayload({action:"createUser",username,password,role:"member"});if(r&&r.ok){document.getElementById("newMemberUsername").value="";document.getElementById("newMemberPassword").value="";loadMembers();alert("Member तयार झाला: "+username);}else alert(r&&r.error||"Member create झाला नाही.");};
