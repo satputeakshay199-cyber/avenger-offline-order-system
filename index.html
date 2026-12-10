@@ -100,42 +100,6 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
   #orderForm label { min-height: 0; }
 }
 
-
-/* V13: mobile summary, amount calculation and form visibility */
-#net, #queue, #completedQueue, #completedAmount { white-space:normal; max-width:100%; }
-@media (max-width:600px) {
-  .card > .actions[style*="space-between"] {
-    display:grid !important;
-    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    gap:8px !important;
-    align-items:stretch !important;
-  }
-  .card > .actions[style*="space-between"] .pill {
-    display:block;
-    width:100%;
-    min-width:0;
-    text-align:center;
-    white-space:normal;
-    overflow-wrap:anywhere;
-    font-size:12px;
-    padding:8px 5px;
-  }
-  #completedAmount { grid-column:1 / -1; }
-  #orderForm { display:block !important; visibility:visible !important; opacity:1 !important; }
-  #customerFields, #products { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
-  #customerFields > div, #products .product { display:block !important; min-width:0; }
-  #orderForm input, #orderForm select { display:block !important; visibility:visible !important; width:100%; min-height:46px; }
-  #orderForm .product .grid { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-  #orderForm .product .grid > div { min-width:0; }
-  #orderForm .product input { min-width:0; }
-  #orderForm .actions { display:flex !important; flex-wrap:wrap !important; }
-  #orderForm > .card:last-child .actions { display:grid !important; grid-template-columns:1fr !important; }
-  #orderForm > .card:last-child button { width:100% !important; }
-}
-@media (max-width:360px) {
-  #orderForm .product .grid { grid-template-columns:1fr !important; }
-}
-
 </style></head><body>
 <header><img class="brand-logo" src="./palvi-agrico-logo.png" alt="Palvi Agrico Logo"><div class="brand-copy"><h1>EXHIBITION OFFLINE DATA ENTRY</h1><p>Offline Save · Multiple Products · Google Sheets Sync</p></div></header>
 <main>
@@ -182,7 +146,7 @@ button.secondary{background:#e5eee8;color:var(--green)}button:disabled{opacity:.
 </main>
 <iframe name="syncFrame" id="syncFrame" style="display:none"></iframe>
 <script>
-const GAS_URL="https://script.google.com/macros/s/AKfycbzuzV74zjbWlI5V-qRo1OeEwd7JLRzsFQ9T1hu-WsBMa06CgH7bobTgbufM30khOnVO/exec";
+const GAS_URL="https://script.google.com/macros/s/AKfycbxd4qwDCceJmTwHkWzc-s9p0yfiA5xrEYRjC5AsUCex0aTjJJNxb_a8uyGCTkIeAud-/exec";
 const HEADERS=["Sr. No","Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark","Product Name","Qty","Unit Price","Total Amount","Order No","OrderID_Helper"];
 const customerNames=["Customer Name","Village","Dist","Tal","Contact No.1","Contact No.2","Value (COD) (Invoice) / Online/Enquiry","Order Taken Name","Remark"];
 const productNames=["Product Name","Qty","Unit Price","Total Amount"];
@@ -191,10 +155,7 @@ document.getElementById("customerFields").innerHTML=customerNames.map(n=>n==="Va
 let productCount=0;
 let editingOrderId=null;
 document.getElementById("products").replaceChildren();
-function addProduct(){const n=++productCount,b=document.createElement("div");b.className="product";b.innerHTML=`<div class="actions" style="justify-content:space-between"><b>Product ${n}</b><button type="button" class="secondary remove">Remove</button></div><div class="grid">${productNames.map(x=>field(x,x==="Qty"?"number":x==="Unit Price"?"number":"text")).join("")}</div>`;document.getElementById("products").appendChild(b);b.querySelectorAll("input").forEach(x=>{
-  x.addEventListener("input",calcTotal);
-  x.addEventListener("change",calcTotal);
-});b.querySelector(".remove").onclick=()=>{b.remove();calcTotal();};}
+function addProduct(){const n=++productCount,b=document.createElement("div");b.className="product";b.innerHTML=`<div class="actions" style="justify-content:space-between"><b>Product ${n}</b><button type="button" class="secondary remove">Remove</button></div><div class="grid">${productNames.map(x=>field(x,x==="Qty"?"number":x==="Unit Price"?"number":"text")).join("")}</div>`;document.getElementById("products").appendChild(b);b.querySelectorAll("input").forEach(x=>x.addEventListener("input",calcTotal));b.querySelector(".remove").onclick=()=>{b.remove();calcTotal();};}
 addProduct();document.getElementById("addProduct").onclick=addProduct;
 function calcTotal(){let t=0;document.querySelectorAll(".product").forEach(p=>{const q=Number(p.querySelector('[data-name="Qty"]').value||0),u=Number(p.querySelector('[data-name="Unit Price"]').value||0),v=q*u;p.querySelector('[data-name="Total Amount"]').value=v.toFixed(2);t+=v;});document.getElementById("productsTotal").textContent="Order Total: ₹"+t.toFixed(2);}
 function customerData(){const o={};document.querySelectorAll("#customerFields [data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}
@@ -266,7 +227,7 @@ function updateNet(){document.getElementById("net").textContent=navigator.onLine
 document.getElementById("orderForm").onsubmit=async e=>{
  e.preventDefault();
  let products=[...document.querySelectorAll(".product")].map(p=>{const o={};p.querySelectorAll("[data-name]").forEach(x=>o[x.dataset.name]=x.value);return o;}).filter(p=>Object.values(p).some(v=>String(v||"").trim()!==""));
- calcTotal();const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");
+ const customer=customerData();const anyCustomer=Object.values(customer).some(v=>String(v||"").trim()!=="");
  if(!anyCustomer&&!products.length){alert("किमान एक माहिती भरा. कोणताही एक पर्याय भरला तरी चालेल.");return;}
  if(!products.length)products=[{"Product Name":"","Qty":"","Unit Price":"","Total Amount":""}];
  const total=products.reduce((sum,p)=>sum+Number(p["Total Amount"]||0),0);customer["Order Total"]=total.toFixed(2);
@@ -302,16 +263,8 @@ async function syncPending(){
  try{
   const health=await checkSyncHealth();
   if(!health||!health.ok||health.version!=="EXHIBITION_SYNC_V5" || !health.sheetReady){
-   document.getElementById("status").textContent =
-      !health ? "Apps Script Health Check ला प्रतिसाद मिळाला नाही. GAS URL / Internet / Deployment तपासा."
-      : !health.ok ? "Apps Script प्रतिसाद मिळाला, पण ok=false आहे. Spreadsheet access तपासा."
-      : health.version !== "EXHIBITION_SYNC_V5" ? "Backend Version mismatch: " + String(health.version || "Version मिळाली नाही") + ". योग्य V5 Web App URL वापरा."
-      : "Google Sheet tab उपलब्ध नाही. Exhibition Orders tab तपासा.";
+   document.getElementById("status").textContent="Apps Script ची नवीन Code.gs आवृत्ती Deploy झालेली नाही. ZIP मधील Code.gs Replace करून New Version Deploy करा.";
    return;
-  }
-  if(!health.sheetReady){
-    document.getElementById("status").textContent="V5 Backend चालू आहे; पण Exhibition Orders Sheet Tab उपलब्ध नाही.";
-    return;
   }
   const list=(await allOrders()).filter(x=>x.status!=="synced");
   if(!list.length){document.getElementById("status").textContent="सर्व Orders Sync Completed! Pending: 0";return;}
